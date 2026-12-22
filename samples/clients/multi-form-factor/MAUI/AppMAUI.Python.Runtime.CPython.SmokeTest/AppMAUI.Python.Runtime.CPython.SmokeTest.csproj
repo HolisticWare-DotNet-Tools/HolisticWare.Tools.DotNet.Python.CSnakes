@@ -1,0 +1,291 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<TargetFrameworks>net11.0-android</TargetFrameworks>
+		<TargetFrameworks Condition="!$([MSBuild]::IsOSPlatform('linux'))">$(TargetFrameworks);net11.0-ios;net11.0-maccatalyst</TargetFrameworks>
+		<TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('windows'))">$(TargetFrameworks);net11.0-windows10.0.19041.0</TargetFrameworks>
+
+		<!-- Declared explicitly (not left to the SDK's own default RID inference) so NuGet
+		     restore itself resolves runtimes/<rid>/native/* assets from the CPython runtime
+		     PackageReference for this exact RID, without an explicit RuntimeIdentifier(s)
+		     here, restore never populates the RID-specific native-asset item groups at all,
+		     even though the build's own output path already shows "maccatalyst-arm64" from
+		     the SDK's post-restore RID inference. This repo's host is Apple Silicon; add
+		     maccatalyst-x64 here too once an Intel verification run is needed, or before any
+		     Mac App Store packaging (see the note below). -->
+		<RuntimeIdentifiers Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'maccatalyst'">maccatalyst-arm64</RuntimeIdentifiers>
+
+		<!-- Note for MacCatalyst:
+		The default runtime is maccatalyst-x64, except in Release config, in which case the default is maccatalyst-x64;maccatalyst-arm64.
+		When specifying both architectures, use the plural <RuntimeIdentifiers> instead of the singular <RuntimeIdentifier>.
+		The Mac App Store will NOT accept apps with ONLY maccatalyst-arm64 indicated;
+		either BOTH runtimes must be indicated or ONLY macatalyst-x64. -->
+		<!-- For example: <RuntimeIdentifiers>maccatalyst-x64;maccatalyst-arm64</RuntimeIdentifiers> -->
+
+		<OutputType>Exe</OutputType>
+		<RootNamespace>AppMAUI.Python.Runtime.CPython.SmokeTest</RootNamespace>
+		<UseMaui>true</UseMaui>
+		<SingleProject>true</SingleProject>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<Nullable>enable</Nullable>
+
+		<!-- Display name -->
+		<ApplicationTitle>AppMAUI.Python.Runtime.CPython.SmokeTest</ApplicationTitle>
+
+		<!-- App Identifier -->
+		<ApplicationId>com.companyname.appmaui.python.runtime.cpython.smoketest</ApplicationId>
+
+		<!-- Versions -->
+		<ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
+		<ApplicationVersion>1</ApplicationVersion>
+
+		<!-- To develop, package, and publish an app to the Microsoft Store, see: https://aka.ms/MauiTemplateUnpackaged -->
+		<WindowsPackageType>None</WindowsPackageType>
+
+		<SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">15.0</SupportedOSPlatformVersion>
+		<SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'maccatalyst'">17.0</SupportedOSPlatformVersion>
+		<SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">24.0</SupportedOSPlatformVersion>
+		<SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">10.0.17763.0</SupportedOSPlatformVersion>
+		<TargetPlatformMinVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">10.0.17763.0</TargetPlatformMinVersion>
+
+		<!-- csnakes_demo.py is a CSnakes source-generator input (auto-picked-up via CSnakes'
+		     own default-Python-item handling, same as the console SmokeTest, no
+		     AdditionalFiles item needed here). Embedding it into the assembly as a string,
+		     instead of the default behavior of reading it from disk at the output
+		     directory's copy of the file at runtime, sidesteps a proven bundling gap:
+		     Apple's _CollectBundleResources step silently drops arbitrary plain-copied data
+		     files from the final .app (see python314.zip's MauiAsset workaround below), so a
+		     plain .py file would hit the same problem. -->
+		<EmbedPythonSources>true</EmbedPythonSources>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<!-- App Icon -->
+		<MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\AppIcon\appiconfg.svg" Color="#512BD4" />
+
+		<!-- Splash Screen -->
+		<MauiSplashScreen Include="Resources\Splash\splash.svg" Color="#512BD4" BaseSize="128,128" />
+
+		<!-- Images -->
+		<MauiImage Include="Resources\Images\*" />
+		<MauiImage Update="Resources\Images\dotnet_bot.png" BaseSize="222,185" />
+
+		<!-- Custom Fonts -->
+		<MauiFont Include="Resources\Fonts\*" />
+
+		<!-- Raw Assets (also remove the "Resources\Raw" prefix) -->
+		<MauiAsset Include="Resources\Raw\**" LogicalName="%(RecursiveDir)%(Filename)%(Extension)" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<PackageReference Include="Microsoft.Maui.Controls" VersionOverride="$(MauiVersion)" />
+		<PackageReference Include="Microsoft.Extensions.Logging.Debug" VersionOverride="11.0.0" />
+	</ItemGroup>
+	<ItemGroup>
+		<PackageReference Include="CSnakes.Runtime" VersionOverride="2.0.0-beta.352" />
+	</ItemGroup>
+
+	<PropertyGroup>
+		<PathPrefix>../../../../../source/business-domain-logic-models/</PathPrefix>
+	</PropertyGroup>
+
+	<!-- Stopgap fix (docs/prompts/p20261222-1013-scripts-download-publish-public-repo/
+	     cloud-frontier/anthropic-claude-code/sonnet-5/r01.md, sections 11-12): this project
+	     always consumes the CPython runtime via PackageReference, never ProjectReference
+	     (see that PackageReference's own comment below), so its per-platform native-asset
+	     items should resolve from the package's own installed content, not from
+	     $(PathPrefix)'s private-repo source tree, which a public-repo checkout (or any
+	     consumer outside this monorepo) does not have. GeneratePathProperty="true" on that
+	     PackageReference (explicit here since the SDK's own default-on behavior for this
+	     varies by version) gives NuGet's standard $(Pkg<PackageId, dots as underscores>)
+	     property: the resolved package's own extracted folder, wherever NuGet actually
+	     restored it from (local-nuget-feed/ in the private repo, output/ in the public one). -->
+	<PropertyGroup>
+		<CPythonPackageContentRoot>$(PkgHolisticWare_Core_Data_Science_Python_Runtime_CPython)</CPythonPackageContentRoot>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<!--
+		PackageReference, NOT ProjectReference, and deliberately so: a plain ProjectReference hands the Apple SDK's
+		native-library packaging step (which runs install_name_tool over every runtimes/<rid>/native/* item it can see)
+		ALL RID folders at once, including Linux/Android .so slices that aren't Mach-O
+		     (confirmed by direct reproduction: install_name_tool reported "is not a Mach-O
+		     file" on those). PackageReference avoids that crash because NuGet restore
+		     resolves runtimes/<rid>/native/* through the RID compatibility graph first, so
+		     nothing from this package's osx-arm64 content collides with android/linux
+		     slices here either. Needs the local "holisticware-local" feed declared in this
+		     project's own nuget.config (../../../../../local-nuget-feed); regenerate that
+		     package there after any change to the runtime project. The actual native
+		     embedding for Mac Catalyst happens via the explicit NativeReference item below
+		     instead, independent of this RID mismatch.
+		     STALE WARNING, CORRECTED (2026-12-22): this comment used to say the pin must
+		     stay at 0.1.0 because 3.14.7-beta.7 shipped runtimes/win-*/native/*.pyd files
+		     that crashed the Apple native-library step, but the VersionOverride below was
+		     already at 3.14.7-beta.7, contradicting that warning. Re-verified directly: a
+		     clean (obj/bin deleted) `dotnet build` and a full target-run build (see
+		     tmp/run.sh.txt for the exact two-step command) for net11.0-maccatalyst/
+		     maccatalyst-arm64 both succeed with 0 errors at this
+		     version, and `unzip -l` on the current local-nuget-feed 3.14.7-beta.7 .nupkg
+		     shows no runtimes/win-*/native/* entries at all. Whatever produced the crash
+		     this comment described either predates the package now published to
+		     local-nuget-feed/, or was already fixed before this pin was bumped; either
+		     way it does not currently reproduce. If this ever needs re-pinning, re-run
+		     both build commands above and `unzip -l` the package before trusting an old
+		     comment (including this one) over the live repro. -->
+		<PackageReference Include="HolisticWare.Core.Data.Science.Python.Runtime.CPython" VersionOverride="3.14.7-beta.7" GeneratePathProperty="true" />
+	</ItemGroup>
+
+	<ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'maccatalyst'">
+		<!-- Apple's native-embedding pipeline for iOS-family platforms (Mac Catalyst
+		     included) wants an explicit NativeReference item, not a plain copied/bundled
+		     file, so install_name_tool/rpath fix-up actually runs, instead of silently
+		     dropping the file the way the PackageReference above does (no RID match) or
+		     choking on unrelated RIDs the way a blanket ProjectReference glob did.
+		     Kind="Dynamic" is for a loose .dylib (as opposed to Kind="Framework" for a
+		     .xcframework bundle).
+		     FIXED (2026-12-22): this used to point at the plain macOS desktop build's
+		     osx-arm64 dylib "as a test"; confirmed via otool -l that it carried
+		     LC_BUILD_VERSION platform=1 (PLATFORM_MACOS), the wrong Mach-O platform for a
+		     Mac Catalyst process. scripts/native/build-all.sh's maccatalyst platform now
+		     produces a real macabi-tagged build (confirmed platform=6/PLATFORM_MACCATALYST
+		     via otool -l on both the dylib and its extension modules); this points at
+		     that real build's dylib instead, staged by scripts/native-artifacts-deploy.cs
+		     as native/apple/libpython3.14-maccatalyst-arm64.dylib. The stdlib/lib-dynload
+		     side (python314.zip + lib-dynload/*.so) is handled below, mirroring the iOS/
+		     Android MauiAsset pattern instead of the plain None item this used to be. -->
+		<NativeReference Include="$(CPythonPackageContentRoot)\native\apple\libpython3.14-maccatalyst-arm64.dylib" Kind="Dynamic" />
+
+		<!-- Plain flat-copied data/binaries, deliberately NOT routed through the
+		     runtimes/<rid>/native/ folder-name convention this time (Link/LinkBase remap
+		     the destination path), to avoid re-triggering the Apple SDK's automatic
+		     "treat any runtimes/<rid>/native path as a native library to process" sweep
+		     that broke the ProjectReference attempt above. python314.zip is plain data
+		     (not a binary), so it needs no install_name_tool processing at all. -->
+		<!-- Neither a plain None/Content item nor BundleResource gets this file into the
+		     actual built .app (confirmed by direct reproduction: a None item DOES land in
+		     the flat intermediate output folder, proving MSBuild itself copies it fine, but
+		     Apple's own bundling step only sweeps recognized categories (native libs,
+		     image/font assets, etc.) into Contents/MonoBundle, silently leaving arbitrary
+		     data files out no matter what item type is used). MauiAsset is MAUI's own,
+		     platform-agnostic mechanism for exactly this: an arbitrary data blob read back
+		     at runtime via FileSystem.Current.OpenAppPackageFileAsync(LogicalName),
+		     extracted to a real writable path by MauiProgram.cs before the locator resolves
+		     IPythonEnvironment. -->
+		<MauiAsset Include="$(CPythonPackageContentRoot)\runtimes\osx-arm64\native\python314.zip"
+		      LogicalName="python314.zip" />
+
+		<!-- Compiled extension modules (_socket, math, select, zlib, ...). The
+		     lib-dynload/*.so files ARE Mach-O, but the same bundling gap as python314.zip
+		     applies (a plain None/CopyToOutputDirectory item never lands in the built
+		     .app), so this used to be a no-op item left in by mistake, now staged as a
+		     zip by scripts/native-artifacts-deploy.cs (same StageModuleZip mechanism as
+		     iOS/Android, sourced from this same osx-arm64 lib-dynload/ directory, which the
+		     per-RID desktop staging step already populates) and extracted by
+		     MauiProgram.cs's ExtractMacCatalystLibDynloadIfNeeded() before the locator
+		     resolves IPythonEnvironment. Python's own dlopen()-on-import loader doesn't
+		     need these wired into the main executable's load commands the way
+		     libpython3.14 itself does, so no NativeReference is needed for them. -->
+		<MauiAsset Condition="Exists('$(CPythonPackageContentRoot)\native\apple\lib-dynload-maccatalyst-arm64.zip')"
+		      Include="$(CPythonPackageContentRoot)\native\apple\lib-dynload-maccatalyst-arm64.zip"
+		      LogicalName="lib-dynload-maccatalyst.zip" />
+	</ItemGroup>
+
+	<ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
+		<!-- .NET for Android's own native-library packaging convention: AndroidNativeLibrary
+		     items get packed into the APK's lib/<abi>/ folder and extracted by the OS package
+		     manager at install time into ApplicationInfo.NativeLibraryDir, which
+		     AndroidCPythonRuntimeLocator.cs reads back. Far simpler than the Apple pipeline
+		     above: no install_name_tool/rpath fix-up, no code-signing drama, one declarative
+		     item per ABI. All four ABIs this repo's native pipeline stages are wired up, not
+		     just the host's own. Unlike the lib-dynload-*.zip MauiAsset items below, these
+		     have no Exists() guard: a missing file here still builds and packages fine
+		     (MSBuild just has one less file to include) and only surfaces as a runtime
+		     FileNotFoundException from AndroidCPythonRuntimeLocator.LocatePython(). See the
+		     EnsureAndroidCPythonNativeLibrariesStaged target below, which turns that into a
+		     loud build-time error instead. -->
+		<AndroidNativeLibrary Include="$(CPythonPackageContentRoot)\runtimes\android-arm64\native\libpython3.14.so" Abi="arm64-v8a" />
+		<AndroidNativeLibrary Include="$(CPythonPackageContentRoot)\runtimes\android-arm\native\libpython3.14.so" Abi="armeabi-v7a" />
+		<AndroidNativeLibrary Include="$(CPythonPackageContentRoot)\runtimes\android-x64\native\libpython3.14.so" Abi="x86_64" />
+		<AndroidNativeLibrary Include="$(CPythonPackageContentRoot)\runtimes\android-x86\native\libpython3.14.so" Abi="x86" />
+
+		<!-- No Android-built stdlib exists anywhere in this repo's native output. Reusing
+		     the existing osx-arm64 python314.zip here instead: its pure-Python .pyc content
+		     is architecture-independent (unlike a compiled .so), so it's a reasonable bet
+		     despite coming from an unrelated platform's build; the same bet already paid
+		     off for Mac Catalyst and iOS. -->
+		<MauiAsset Include="$(CPythonPackageContentRoot)\runtimes\osx-arm64\native\python314.zip"
+		      LogicalName="python314.zip" />
+
+		<!-- Compiled extension modules (_socket, math, select, zlib, ...), staged as
+		     per-ABI zips; MauiProgram.cs's ExtractAndroidLibDynloadIfNeeded() picks the one
+		     matching the running device's actual architecture at runtime (there is no
+		     Android equivalent of Apple's single-binary-multiple-architectures lipo/
+		     xcframework slicing, so all four ship and only one gets extracted).
+		     One real, unverified risk, flagged rather than assumed away: Android 10+
+		     (API 29+) enforces "W xor X" on an app's own writable storage, so a file the
+		     app itself writes there at runtime may not be executable, untested here.
+			 The deploy script stages these archives from the CPython cross-build's Modules
+			 output. Loading extension libraries from the writable app data directory remains
+			 an Android 10+ compatibility risk that needs device validation. -->
+		<MauiAsset Condition="Exists('$(CPythonPackageContentRoot)\native\android\lib-dynload-android-arm64.zip')" Include="$(CPythonPackageContentRoot)\native\android\lib-dynload-android-arm64.zip" LogicalName="lib-dynload-android-arm64.zip" />
+		<MauiAsset Condition="Exists('$(CPythonPackageContentRoot)\native\android\lib-dynload-android-arm.zip')" Include="$(CPythonPackageContentRoot)\native\android\lib-dynload-android-arm.zip" LogicalName="lib-dynload-android-arm.zip" />
+		<MauiAsset Condition="Exists('$(CPythonPackageContentRoot)\native\android\lib-dynload-android-x64.zip')" Include="$(CPythonPackageContentRoot)\native\android\lib-dynload-android-x64.zip" LogicalName="lib-dynload-android-x64.zip" />
+		<MauiAsset Condition="Exists('$(CPythonPackageContentRoot)\native\android\lib-dynload-android-x86.zip')" Include="$(CPythonPackageContentRoot)\native\android\lib-dynload-android-x86.zip" LogicalName="lib-dynload-android-x86.zip" />
+	</ItemGroup>
+
+	<!-- Build-time guard for the AndroidNativeLibrary items above: without this, a clean
+	     checkout or a build that races scripts/native-artifacts-deploy.cs's native rebuild
+	     (see docs/architecture/asset-layout.md) packages and installs successfully, and the
+	     gap only surfaces later as a runtime FileNotFoundException from
+	     AndroidCPythonRuntimeLocator.LocatePython(): "CPython native runtime not staged
+	     for Android. Expected '.../lib/arm64/libpython3.14.so'." Fails loudly instead,
+	     before CoreCompile, naming the exact missing file. -->
+	<Target Name="EnsureAndroidCPythonNativeLibrariesStaged" BeforeTargets="CoreCompile"
+	        Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
+		<Error Condition="!Exists('$(CPythonPackageContentRoot)\runtimes\android-arm64\native\libpython3.14.so')"
+		       Text="CPython native runtime not staged for Android (arm64-v8a). Run scripts/native-artifacts-deploy.cs (private repo) or scripts/download-nuget-packages-from-google-drive.cs (public repo) before building this project. Expected: $(CPythonPackageContentRoot)\runtimes\android-arm64\native\libpython3.14.so" />
+		<Error Condition="!Exists('$(CPythonPackageContentRoot)\runtimes\android-arm\native\libpython3.14.so')"
+		       Text="CPython native runtime not staged for Android (armeabi-v7a). Run scripts/native-artifacts-deploy.cs (private repo) or scripts/download-nuget-packages-from-google-drive.cs (public repo) before building this project. Expected: $(CPythonPackageContentRoot)\runtimes\android-arm\native\libpython3.14.so" />
+		<Error Condition="!Exists('$(CPythonPackageContentRoot)\runtimes\android-x64\native\libpython3.14.so')"
+		       Text="CPython native runtime not staged for Android (x86_64). Run scripts/native-artifacts-deploy.cs (private repo) or scripts/download-nuget-packages-from-google-drive.cs (public repo) before building this project. Expected: $(CPythonPackageContentRoot)\runtimes\android-x64\native\libpython3.14.so" />
+		<Error Condition="!Exists('$(CPythonPackageContentRoot)\runtimes\android-x86\native\libpython3.14.so')"
+		       Text="CPython native runtime not staged for Android (x86). Run scripts/native-artifacts-deploy.cs (private repo) or scripts/download-nuget-packages-from-google-drive.cs (public repo) before building this project. Expected: $(CPythonPackageContentRoot)\runtimes\android-x86\native\libpython3.14.so" />
+	</Target>
+
+	<ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">
+		<!-- No NativeReference to Python.xcframework here: the
+		     HolisticWare.Core.Data.Science.Python.Runtime.CPython package itself already
+		     injects that automatically for any PackageReference consumer, via its own
+		     packed buildTransitive/HolisticWare.Core.Data.Science.Python.Runtime.CPython.targets
+		     (NativeReference Include="$(MSBuildThisFileDirectory)native/apple/Python.xcframework"),
+		     confirmed by inspecting the downloaded .nupkg directly. A second, hardcoded
+		     NativeReference to the same framework here would be redundant at best (private
+		     repo) and point at a path that doesn't exist at all in the public repo. -->
+
+		<!-- Stdlib gap: the xcframework's Python.framework holds only the binary + its C
+		     headers, no Resources/ or lib-dynload equivalent, so this borrows the same
+		     osx-arm64 python314.zip (pure-Python content is architecture-independent). -->
+		<MauiAsset
+			Include="$(CPythonPackageContentRoot)\runtimes\osx-arm64\native\python314.zip"
+		    LogicalName="python314.zip" />
+
+		<!-- Compiled extension modules are staged as per-slice archives by
+		     scripts/native-artifacts-deploy.cs. Select the matching simulator or device
+		     archive for the current RuntimeIdentifier. -->
+        <MauiAsset
+            Condition="Exists('$(CPythonPackageContentRoot)\native\apple\lib-dynload-ios-arm64.zip') And '$(RuntimeIdentifier)' == 'ios-arm64'"
+            Include="$(CPythonPackageContentRoot)\native\apple\lib-dynload-ios-arm64.zip"
+            LogicalName="lib-dynload-ios.zip" />
+
+        <MauiAsset
+            Condition="Exists('$(CPythonPackageContentRoot)\native\apple\lib-dynload-iossimulator-arm64.zip') And '$(RuntimeIdentifier)' == 'iossimulator-arm64'"
+            Include="$(CPythonPackageContentRoot)\native\apple\lib-dynload-iossimulator-arm64.zip"
+            LogicalName="lib-dynload-ios.zip" />
+
+        <MauiAsset
+            Condition="Exists('$(CPythonPackageContentRoot)\native\apple\lib-dynload-iossimulator-x64.zip') And '$(RuntimeIdentifier)' == 'iossimulator-x64'"
+            Include="$(CPythonPackageContentRoot)\native\apple\lib-dynload-iossimulator-x64.zip"
+            LogicalName="lib-dynload-ios.zip" />
+	</ItemGroup>
+
+</Project>

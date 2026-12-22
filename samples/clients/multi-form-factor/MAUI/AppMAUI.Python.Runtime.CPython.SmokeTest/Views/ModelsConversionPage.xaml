@@ -1,0 +1,9 @@
+﻿<ContentPage x:Class="AppMAUI.Python.Runtime.CPython.SmokeTest.ModelsConversionPage"
+             Title="Models Conversion">
+
+    <VerticalStackLayout Padding="30" Spacing="15">
+        <Label Text="Models Conversion" Style="{StaticResource Headline}" />
+        <Label Text="Not yet implemented." Style="{StaticResource SubHeadline}" />
+    </VerticalStackLayout>
+
+</ContentPage>
