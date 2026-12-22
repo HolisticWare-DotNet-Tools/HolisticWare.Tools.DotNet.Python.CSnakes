@@ -1,0 +1,47 @@
+<Project>
+	<Import Project="../Directory.Build.props" />
+
+	<PropertyGroup>
+		<TargetFrameworks>net11.0;net10.0</TargetFrameworks>
+		<OutputType>Exe</OutputType>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<Nullable>enable</Nullable>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<PackageReference Include="CSnakes.Runtime" VersionOverride="2.0.0-beta.352" />
+	</ItemGroup>
+
+	<!--
+	samples/clients/Directory.Build.props (imported above, one level up) is deliberately empty
+	and does not chain further to repo-root Directory.Build.props (its own comment: satisfies
+	this file's Import, which previously pointed at a non-existent file). That's left alone, but
+	it means UsePackageReferenceModeForSamplesAndTests resolves empty here, not root's "false"
+	default, for every property root might ever declare; harmless today only because the
+	ItemGroup Conditions below use != 'true' / == 'true', never == 'false'. Re-declared with the
+	same Condition-guarded pattern already used for CPythonRuntimePackageVersion below, so this
+	one property stays correct even if a future root default stops being safely order-independent
+	(external review, docs/prompts/p20261213-1630-packaging/).
+	-->
+	<PropertyGroup>
+		<UsePackageReferenceModeForSamplesAndTests Condition="'$(UsePackageReferenceModeForSamplesAndTests)' == ''">false</UsePackageReferenceModeForSamplesAndTests>
+		<PathPrefix>../../../../source/business-domain-logic-models/</PathPrefix>
+		<CPythonRuntimePackageVersion Condition="'$(CPythonRuntimePackageVersion)' == ''">3.14.7-beta.7</CPythonRuntimePackageVersion>
+		<CPythonRuntimePackageId>HolisticWare.Core.Data.Science.Python.Runtime.CPython</CPythonRuntimePackageId>
+		<CPythonRuntimePackageId Condition="'$(Configuration)' == 'Debug'">$(CPythonRuntimePackageId).DBG</CPythonRuntimePackageId>
+	</PropertyGroup>
+
+	<!-- Rules 4/5 (docs/prompts/p20261213-1630-packaging/): same mirrored-ItemGroup switch
+	     pattern as source/use-cases-consumers/Directory.Build.props. CPythonRuntimePackageId
+	     mirrors the producer-side Rule 2 suffix so a Debug-configuration build in
+	     PackageReference mode restores the .DBG package, not the Release one. -->
+	<ItemGroup Condition="'$(UsePackageReferenceModeForSamplesAndTests)' != 'true'">
+		<ProjectReference Include="$(PathPrefix)/HolisticWare.Core.Data.Science.Python.Runtime.CPython/HolisticWare.Core.Data.Science.Python.Runtime.CPython.csproj" />
+	</ItemGroup>
+	<ItemGroup Condition="'$(UsePackageReferenceModeForSamplesAndTests)' == 'true'">
+		<PackageReference
+			Include="$(CPythonRuntimePackageId)"
+			VersionOverride="$(CPythonRuntimePackageVersion)"
+			/>
+	</ItemGroup>
+</Project>
