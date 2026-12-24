@@ -1,0 +1,25 @@
+<Project>
+	<Import Project="../Directory.Build.props" />
+
+	<!-- AppMAUI already has its own deliberate PackageReference (see its .csproj comment:
+	     avoids a reproduced install_name_tool/Mach-O crash, confirmed by this repo's own
+	     run-dotnets-samples.sh baseline run, which hit exactly that crash while building
+	     this project unscoped). AppMAUIBlazor uses no CSnakes/Python APIs at all. Neither
+	     should inherit this. Matches by identity (a plain Remove="@(ProjectReference)" with
+	     a Condition on built-in metadata like %(Filename) is rejected by MSBuild as MSB4190
+	     outside a Target), $(PathPrefix) here is still root's unmodified value, since this
+	     file doesn't override it, so it resolves to the exact same Include text root used. -->
+	<ItemGroup>
+		<ProjectReference Remove="$(PathPrefix)/HolisticWare.Core.Data.Science.Python.Runtime.CPython/HolisticWare.Core.Data.Science.Python.Runtime.CPython.csproj" />
+	</ItemGroup>
+
+	<!-- Same reasoning as above, for root's other (PackageReference) branch: confirmed by
+	     direct reproduction (NU1504 "Duplicate 'PackageReference' items found", then
+	     $(Pkg<Id>) failing to resolve at all, breaking AppMAUI's own native-asset paths)
+	     that root's own PackageReference, added when
+	     UsePackageReferenceModeForSamplesAndTests=true, collides with AppMAUI's. -->
+	<ItemGroup>
+		<PackageReference Remove="$(CPythonRuntimePackageId)" />
+	</ItemGroup>
+
+</Project>

@@ -1,0 +1,14 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+	<!--
+	https://github.com/tonybaloney/CSnakes/discussions/794
+	https://github.com/Sh1N666/worthinator/blob/4bf47bb0b4de4f9be2cde371cbf908ae223da6b5/src/ApiInator/ApiInator.csproj#L18
+
+	-->
+	<ItemGroup>
+		<Content Include="hello_from_python/csnakes_demo.py" Link="csnakes_demo.py">
+		    <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+		</Content>
+	</ItemGroup>
+
+</Project>

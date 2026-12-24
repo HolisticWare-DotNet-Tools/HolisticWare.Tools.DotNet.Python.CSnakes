@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android 15 (API 35) edge-to-edge opt-out, scoped to API 35+ only via the values-v35
+  resource qualifier (ignored on older Android versions).
+
+  Microsoft.Maui.Controls' own Maui.MainTheme.Base already sets a MAUI-internal
+  maui_edgetoedge_optout flag, and the merged build output's Maui.MainTheme style
+  carries the comment "v35+ uses this to inject edge to edge opt out attribute value":
+  but this package version ships no values-v35 override at all (confirmed by direct
+  inspection: its own AAR resources have only an unqualified values/ folder, no
+  values-v35/). Without it, the real Android attribute stays at its default (false) on
+  API 35+, so the framework applies edge-to-edge enforcement regardless of MAUI's own
+  flag, which can draw page content (a Shell toolbar's flyout/menu icon, or a Blazor
+  page's top-row) underneath the system status bar, matching the reported "menu not
+  visible" symptom. See docs/prompts/p20261221-0918-errors-android-runtime-maccatalyst-lib-dyload/.
+
+  This re-declares parent="Maui.MainTheme.Base" (the same parent the unqualified
+  Maui.MainTheme style uses) rather than leaving it off: an API-qualified style with no
+  parent inherits nothing at all, which would silently drop every other theme attribute
+  on API 35+ devices instead of just adding this one. android:windowOptOutEdgeToEdgeEnforcement
+  is confirmed present (format="boolean", declared on the Window styleable) in the
+  installed Android 35 SDK's own attrs.xml.
+
+  NOT verified on an actual Android 15+ device/emulator this session; see
+  docs/prompts/p20261221-0918-errors-android-runtime-maccatalyst-lib-dyload/plan-02-fixes.md
+  section C. If this alone doesn't fully resolve it for the Shell-routed AppMAUI sample,
+  the next step is MAUI's documented inset-handling API on AppShell, not another resource
+  tweak.
+-->
+<resources>
+    <style name="Maui.MainTheme" parent="Maui.MainTheme.Base">
+        <item name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
+    </style>
+</resources>

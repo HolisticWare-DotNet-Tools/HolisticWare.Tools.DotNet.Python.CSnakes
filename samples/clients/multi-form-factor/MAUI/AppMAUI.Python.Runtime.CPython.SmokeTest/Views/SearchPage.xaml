@@ -1,0 +1,9 @@
+﻿<ContentPage x:Class="AppMAUI.Python.Runtime.CPython.SmokeTest.SearchPage"
+             Title="Search">
+
+    <VerticalStackLayout Padding="30" Spacing="15">
+        <Label Text="Search" Style="{StaticResource Headline}" />
+        <Label Text="Not yet implemented." Style="{StaticResource SubHeadline}" />
+    </VerticalStackLayout>
+
+</ContentPage>

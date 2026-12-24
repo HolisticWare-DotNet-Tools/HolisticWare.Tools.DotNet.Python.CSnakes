@@ -1,0 +1,33 @@
+<Shell
+    x:Class="AppMAUI.Python.Runtime.CPython.SmokeTest.AppShell"
+    xmlns:local="clr-namespace:AppMAUI.Python.Runtime.CPython.SmokeTest"
+    Title="AppMAUI.Python.Runtime.CPython.SmokeTest">
+
+    <!-- Was a single ShellContent (local:MainPage), expanded into 4 flyout pages for
+         debugging/troubleshooting navigation, see
+         docs/prompts/p20261220-1838-build-runtime-errors/plan-02-fixes.md. -->
+    <FlyoutItem Title="Initialization">
+        <ShellContent
+            ContentTemplate="{DataTemplate local:InitializationPage}"
+            Route="InitializationPage" />
+    </FlyoutItem>
+
+    <FlyoutItem Title="Settings">
+        <ShellContent
+            ContentTemplate="{DataTemplate local:SettingsPage}"
+            Route="SettingsPage" />
+    </FlyoutItem>
+
+    <FlyoutItem Title="Search">
+        <ShellContent
+            ContentTemplate="{DataTemplate local:SearchPage}"
+            Route="SearchPage" />
+    </FlyoutItem>
+
+    <FlyoutItem Title="Models Conversion">
+        <ShellContent
+            ContentTemplate="{DataTemplate local:ModelsConversionPage}"
+            Route="ModelsConversionPage" />
+    </FlyoutItem>
+
+</Shell>

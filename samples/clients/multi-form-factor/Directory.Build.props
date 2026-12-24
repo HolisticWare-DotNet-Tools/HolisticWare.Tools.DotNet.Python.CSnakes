@@ -1,0 +1,28 @@
+<Project>
+	<!--
+		Desktop-only CSnakes smoke test: this Avalonia app runs as a plain desktop process, so it resolves native assets
+		the same RID-based way the console SmokeTest does, with no platform locator needed (unlike MAUI's mobile heads).
+	-->
+	<PropertyGroup>
+		<PathPrefix>../../../../../source/business-domain-logic-models/</PathPrefix>
+	</PropertyGroup>
+
+	<!-- Same private-repo (ProjectReference) vs public-repo (PackageReference) switch as
+	     samples/clients/console/Directory.Build.props, generalized to this subtree. See
+	     docs/prompts/p20261222-1013-scripts-download-publish-public-repo/. Deliberately
+	     ".Debug" here (the real downloaded package's suffix), not console's own ".DBG",
+	     which doesn't match any package that script actually fetches. -->
+	<PropertyGroup>
+		<UsePackageReferenceModeForSamplesAndTests Condition="'$(UsePackageReferenceModeForSamplesAndTests)' == ''">false</UsePackageReferenceModeForSamplesAndTests>
+		<CPythonRuntimePackageVersion Condition="'$(CPythonRuntimePackageVersion)' == ''">3.14.7-beta.7</CPythonRuntimePackageVersion>
+		<CPythonRuntimePackageId>HolisticWare.Core.Data.Science.Python.Runtime.CPython</CPythonRuntimePackageId>
+		<CPythonRuntimePackageId Condition="'$(Configuration)' == 'Debug'">$(CPythonRuntimePackageId).Debug</CPythonRuntimePackageId>
+	</PropertyGroup>
+
+	<ItemGroup Condition="'$(UsePackageReferenceModeForSamplesAndTests)' != 'true'">
+		<ProjectReference Include="$(PathPrefix)/HolisticWare.Core.Data.Science.Python.Runtime.CPython/HolisticWare.Core.Data.Science.Python.Runtime.CPython.csproj" />
+	</ItemGroup>
+	<ItemGroup Condition="'$(UsePackageReferenceModeForSamplesAndTests)' == 'true'">
+		<PackageReference Include="$(CPythonRuntimePackageId)" VersionOverride="$(CPythonRuntimePackageVersion)" />
+	</ItemGroup>
+</Project>

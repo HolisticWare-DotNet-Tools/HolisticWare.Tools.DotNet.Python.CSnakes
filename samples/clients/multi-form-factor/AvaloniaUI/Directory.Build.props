@@ -1,0 +1,19 @@
+<Project>
+	<Import Project="../Directory.Build.props" />
+
+	<!-- VersionOverride, not Version: a plain Version= on a PackageReference trips NU1008
+	     once Directory.Packages.props (Central Package Management) is in scope, as it is
+	     for the public-repo deploy. See
+	     docs/prompts/p20261222-1013-scripts-download-publish-public-repo/. -->
+	<ItemGroup>
+		<PackageReference Include="Avalonia" VersionOverride="12.2.0" />
+		<PackageReference Include="Avalonia.Desktop" VersionOverride="12.2.0" />
+		<PackageReference Include="Avalonia.Themes.Fluent2" VersionOverride="12.2.0" />
+		<PackageReference Include="Avalonia.Fonts.Inter" VersionOverride="12.2.0" />
+		<PackageReference Include="AvaloniaUI.DiagnosticsSupport" VersionOverride="2.2.3">
+		    <IncludeAssets Condition="'$(Configuration)' != 'Debug'">None</IncludeAssets>
+		    <PrivateAssets Condition="'$(Configuration)' != 'Debug'">All</PrivateAssets>
+		</PackageReference>
+		<PackageReference Include="CSnakes.Runtime" VersionOverride="2.0.0-beta.352" />
+	</ItemGroup>
+</Project>

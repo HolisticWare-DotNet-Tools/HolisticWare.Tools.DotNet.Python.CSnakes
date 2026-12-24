@@ -1,0 +1,6 @@
+<Project>
+	<!--
+	Intentionally empty: satisfies console/Directory.Build.props's Import, which
+	previously pointed at a non-existent file (MSB4019).
+	-->
+</Project>
