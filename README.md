@@ -40,13 +40,29 @@
 
             *   balanced
 
+                ```
+                -O2 -g
+                ```
+
             *   debug
 
+                ```
+                -O0 -g` | `-debug`
+                ```
+
             *   space optimized (size)
+
+                ```
+                -Os -ffunction-sections -fdata-sections
+                ```
 
                 *   for downloads/installation
 
             *   time optimized (speed)
+
+                ```
+                -O3 --with-lto=thin --enable-optimizations
+                ```
 
                 *   performance + minimal energy
 
