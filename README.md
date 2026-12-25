@@ -1,5 +1,17 @@
 # HolisticWare.Tools.DotNet.Python.CSnakes
 
+*   status
+
+    *   currently samples only
+
+        *   Console
+
+        *   MAUI
+
+    *   nugets ust be downloaded with script
+
+        scripts/download-nuget-packages-from-google-drive.cs
+
 *   purpose/mission
 
     *   C/C++ native PInvoke bindings of CPython for .NET including MAUI
