@@ -117,6 +117,22 @@
 
 *   https://github.com/HolisticWare-DotNet-Tools/HolisticWare.Tools.DotNet.Python.CSnakes.git
 
+
+## Metrics
+
+### Nuget Sizes
+
+```
+223M 27 Dec 10:07 HolisticWare.Core.Data.Science.Python.Runtime.CPython.0.0.1-alpha-20261227.nupkg
+370M 27 Dec 10:08 HolisticWare.Core.Data.Science.Python.Runtime.CPython.Debug.0.0.1-alpha-20261227.nupkg
+208M 27 Dec 10:07 HolisticWare.Core.Data.Science.Python.Runtime.CPython.Space.0.0.1-alpha-20261227.nupkg
+303M 27 Dec 10:07 HolisticWare.Core.Data.Science.Python.Runtime.CPython.Time.0.0.1-alpha-20261227.nupkg
+```
+
+### Performance
+
+WIP
+
 ## Building and running the samples
 
 ### 1. Download the CPython runtime packages (run once, from the repo root)
