@@ -177,36 +177,46 @@
 		<!-- Compiled extension modules (_socket, math, select, zlib, ...). The
 		     lib-dynload/*.so files ARE Mach-O, but the same bundling gap as python314.zip
 		     applies (a plain None/CopyToOutputDirectory item never lands in the built
-		     .app), so this used to be a no-op item left in by mistake, now staged as a
-		     zip by scripts/native-artifacts-deploy.cs (same StageModuleZip mechanism as
-		     iOS/Android, sourced from this same osx-arm64 lib-dynload/ directory, which the
-		     per-RID desktop staging step already populates) and extracted by
-		     MauiProgram.cs's ExtractMacCatalystLibDynloadIfNeeded() before the locator
-		     resolves IPythonEnvironment. Python's own dlopen()-on-import loader doesn't
-		     need these wired into the main executable's load commands the way
-		     libpython3.14 itself does, so no NativeReference is needed for them. -->
-		<MauiAsset Condition="Exists('$(CPythonPackageContentRoot)\native\apple\lib-dynload-maccatalyst-arm64.zip')"
-		      Include="$(CPythonPackageContentRoot)\native\apple\lib-dynload-maccatalyst-arm64.zip"
-		      LogicalName="lib-dynload-maccatalyst.zip" />
+		     .app), so MauiAsset is still the mechanism used here. Python's own
+		     dlopen()-on-import loader doesn't need these wired into the main executable's
+		     load commands the way libpython3.14 itself does, so no NativeReference is
+		     needed for them.
+		     CHANGED (2026-12-26, report-07): this used to ship as a single zip, extracted
+		     by MauiProgram.cs's ExtractMacCatalystLibDynloadIfNeeded() into the app's
+		     writable sandbox container at first run, the exact step that caused a
+		     still-open problem: macOS tags files a sandboxed app creates at runtime with
+		     com.apple.quarantine, and dlopen()-ing a quarantined Mach-O hangs indefinitely
+		     (see docs/prompts/p20261221-0918-errors-android-runtime-maccatalyst-lib-dyload/).
+		     Confirmed by direct inspection that only runtime-created files get tagged;
+		     files Apple's own build tooling embeds into the signed .app bundle (like these,
+		     now) do not. So each module ships as its own MauiAsset item (glob below),
+		     landing directly in Contents/Resources/lib-dynload-maccatalyst-arm64/, no
+		     runtime copy/extract step, nothing new is ever written by the running app,
+		     nothing to quarantine. CPythonRuntimeLocator.cs's LocateMacCatalystPython()
+		     reads straight from that bundle-resident folder. -->
+		<MauiAsset Condition="Exists('$(CPythonPackageContentRoot)\native\apple\lib-dynload-maccatalyst-arm64')"
+		      Include="$(CPythonPackageContentRoot)\native\apple\lib-dynload-maccatalyst-arm64\**"
+		      LogicalName="lib-dynload-maccatalyst-arm64\%(Filename)%(Extension)" />
 	</ItemGroup>
 
 	<ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
-		<!-- .NET for Android's own native-library packaging convention: AndroidNativeLibrary
-		     items get packed into the APK's lib/<abi>/ folder and extracted by the OS package
-		     manager at install time into ApplicationInfo.NativeLibraryDir, which
-		     AndroidCPythonRuntimeLocator.cs reads back. Far simpler than the Apple pipeline
-		     above: no install_name_tool/rpath fix-up, no code-signing drama, one declarative
-		     item per ABI. All four ABIs this repo's native pipeline stages are wired up, not
-		     just the host's own. Unlike the lib-dynload-*.zip MauiAsset items below, these
-		     have no Exists() guard: a missing file here still builds and packages fine
-		     (MSBuild just has one less file to include) and only surfaces as a runtime
-		     FileNotFoundException from AndroidCPythonRuntimeLocator.LocatePython(). See the
-		     EnsureAndroidCPythonNativeLibrariesStaged target below, which turns that into a
-		     loud build-time error instead. -->
-		<AndroidNativeLibrary Include="$(CPythonPackageContentRoot)\runtimes\android-arm64\native\libpython3.14.so" Abi="arm64-v8a" />
-		<AndroidNativeLibrary Include="$(CPythonPackageContentRoot)\runtimes\android-arm\native\libpython3.14.so" Abi="armeabi-v7a" />
-		<AndroidNativeLibrary Include="$(CPythonPackageContentRoot)\runtimes\android-x64\native\libpython3.14.so" Abi="x86_64" />
-		<AndroidNativeLibrary Include="$(CPythonPackageContentRoot)\runtimes\android-x86\native\libpython3.14.so" Abi="x86" />
+		<!-- REMOVED 2026-12-26 (report-08): this ItemGroup used to also declare 4 explicit
+		     AndroidNativeLibrary items (one per ABI, pointing at $(CPythonPackageContentRoot)),
+		     meant to guarantee all 4 ABIs were staged and give the guard below something
+		     concrete to Exists()-check. Removed because they were never actually load-bearing
+		     for ABI coverage (confirmed by direct reproduction that, without a
+		     RuntimeIdentifiers declaration for android here, this SDK version's default
+		     Android build, with no explicit runtime identifier passed, only ever packages
+		     arm64-v8a plus x86_64 into the APK regardless of these items existing) and always
+		     collided with an equivalent item .NET for Android auto-promotes from this exact
+		     same $(CPythonPackageContentRoot) path via its own RID-folder convention,
+		     producing warning XA4301 ("APK already contains the item lib/<abi>/libpython3.14.so;
+		     ignoring") on every Android build for no benefit, since both items always pointed
+		     at the identical file. See the sibling AppMAUIBlazor csproj's own comment here for
+		     the fuller history (its version of this same item pointed at a *different* file,
+		     the live source tree, which is the real divergence risk this removal also closes
+		     there). The rewritten EnsureAndroidCPythonNativeLibrariesStaged guard below now
+		     checks $(CPythonPackageContentRoot) directly, with no item needed to anchor it. -->
 
 		<!-- No Android-built stdlib exists anywhere in this repo's native output. Reusing
 		     the existing osx-arm64 python314.zip here instead: its pure-Python .pyc content
@@ -233,22 +243,39 @@
 		<MauiAsset Condition="Exists('$(CPythonPackageContentRoot)\native\android\lib-dynload-android-x86.zip')" Include="$(CPythonPackageContentRoot)\native\android\lib-dynload-android-x86.zip" LogicalName="lib-dynload-android-x86.zip" />
 	</ItemGroup>
 
-	<!-- Build-time guard for the AndroidNativeLibrary items above: without this, a clean
-	     checkout or a build that races scripts/native-artifacts-deploy.cs's native rebuild
-	     (see docs/architecture/asset-layout.md) packages and installs successfully, and the
-	     gap only surfaces later as a runtime FileNotFoundException from
-	     AndroidCPythonRuntimeLocator.LocatePython(): "CPython native runtime not staged
-	     for Android. Expected '.../lib/arm64/libpython3.14.so'." Fails loudly instead,
-	     before CoreCompile, naming the exact missing file. -->
+	<!-- REWRITTEN 2026-12-26 (report-08). Two independent problems with the old version of
+	     this guard, both confirmed by direct reproduction (see the Android ItemGroup's own
+	     comment above and report-08's full writeup):
+	     (1) It checked all 4 ABIs unconditionally, even though this build (no
+	     RuntimeIdentifiers declared for android) never actually packages armeabi-v7a or x86
+	     into any APK regardless, so it could hard-fail a perfectly good arm64/x64 build over
+	     files that were never going to be used. Now ABI-aware: each Error only fires for the
+	     ABI(s) this specific invocation will actually package, derived from
+	     $(RuntimeIdentifier) when an explicit runtime identifier is passed, falling back to
+	     this SDK version's confirmed default (arm64-v8a plus x86_64 only) when it isn't.
+	     (2) Checking $(CPythonPackageContentRoot) was already correct here (unlike the
+	     sibling AppMAUIBlazor csproj, which used to check a different, divergence-prone
+	     source-tree path); unchanged in that respect.
+	     One thing this guard still cannot catch, confirmed by direct reproduction: if the
+	     restored package's own cached content is itself stale (native artifacts were
+	     rebuilt/repacked but restore was never re-run against a cleared NuGet cache), a
+	     plain incremental build can silently keep serving the old bytes into the APK with 0
+	     errors and 0 warnings. Exists() only proves the file is present, not that its content
+	     is current, and there is no existing hash/manifest this guard could compare against
+	     without new tracking infrastructure. Always clear
+	     ~/.nuget/packages/holisticware.core.data.science.python.runtime.cpython/<version>
+	     after repacking (same step report-05/07 already established for Mac Catalyst) and
+	     prefer a clean build (delete obj/bin, or build without incremental mode) after any
+	     native-artifact change. -->
 	<Target Name="EnsureAndroidCPythonNativeLibrariesStaged" BeforeTargets="CoreCompile"
 	        Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
-		<Error Condition="!Exists('$(CPythonPackageContentRoot)\runtimes\android-arm64\native\libpython3.14.so')"
+		<Error Condition="('$(RuntimeIdentifier)' == 'android-arm64' Or '$(RuntimeIdentifier)' == '') And !Exists('$(CPythonPackageContentRoot)\runtimes\android-arm64\native\libpython3.14.so')"
 		       Text="CPython native runtime not staged for Android (arm64-v8a). Run scripts/native-artifacts-deploy.cs (private repo) or scripts/download-nuget-packages-from-google-drive.cs (public repo) before building this project. Expected: $(CPythonPackageContentRoot)\runtimes\android-arm64\native\libpython3.14.so" />
-		<Error Condition="!Exists('$(CPythonPackageContentRoot)\runtimes\android-arm\native\libpython3.14.so')"
-		       Text="CPython native runtime not staged for Android (armeabi-v7a). Run scripts/native-artifacts-deploy.cs (private repo) or scripts/download-nuget-packages-from-google-drive.cs (public repo) before building this project. Expected: $(CPythonPackageContentRoot)\runtimes\android-arm\native\libpython3.14.so" />
-		<Error Condition="!Exists('$(CPythonPackageContentRoot)\runtimes\android-x64\native\libpython3.14.so')"
+		<Error Condition="('$(RuntimeIdentifier)' == 'android-x64' Or '$(RuntimeIdentifier)' == '') And !Exists('$(CPythonPackageContentRoot)\runtimes\android-x64\native\libpython3.14.so')"
 		       Text="CPython native runtime not staged for Android (x86_64). Run scripts/native-artifacts-deploy.cs (private repo) or scripts/download-nuget-packages-from-google-drive.cs (public repo) before building this project. Expected: $(CPythonPackageContentRoot)\runtimes\android-x64\native\libpython3.14.so" />
-		<Error Condition="!Exists('$(CPythonPackageContentRoot)\runtimes\android-x86\native\libpython3.14.so')"
+		<Error Condition="'$(RuntimeIdentifier)' == 'android-arm' And !Exists('$(CPythonPackageContentRoot)\runtimes\android-arm\native\libpython3.14.so')"
+		       Text="CPython native runtime not staged for Android (armeabi-v7a). Run scripts/native-artifacts-deploy.cs (private repo) or scripts/download-nuget-packages-from-google-drive.cs (public repo) before building this project. Expected: $(CPythonPackageContentRoot)\runtimes\android-arm\native\libpython3.14.so" />
+		<Error Condition="'$(RuntimeIdentifier)' == 'android-x86' And !Exists('$(CPythonPackageContentRoot)\runtimes\android-x86\native\libpython3.14.so')"
 		       Text="CPython native runtime not staged for Android (x86). Run scripts/native-artifacts-deploy.cs (private repo) or scripts/download-nuget-packages-from-google-drive.cs (public repo) before building this project. Expected: $(CPythonPackageContentRoot)\runtimes\android-x86\native\libpython3.14.so" />
 	</Target>
 

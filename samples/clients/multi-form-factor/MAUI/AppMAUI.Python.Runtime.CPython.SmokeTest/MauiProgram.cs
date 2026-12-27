@@ -74,20 +74,14 @@ public static class MauiProgram
 			extractionFailure = ex;
 		}
 #endif
-#if MACCATALYST
-		// Same mechanism, same reasoning, for Mac Catalyst's equivalent real compiled
-		// extension modules -- see the csproj's maccatalyst ItemGroup comment. This was the
-		// confirmed gap: python314.zip already got this treatment, lib-dynload/*.so never
-		// did.
-		try
-		{
-			ExtractMacCatalystLibDynloadIfNeeded();
-		}
-		catch (Exception ex)
-		{
-			extractionFailure ??= ex;
-		}
-#endif
+		// CHANGED (2026-12-26, report-07): Mac Catalyst's lib-dynload modules used to get
+		// the same extract-into-writable-directory treatment as python314.zip above, via
+		// ExtractMacCatalystLibDynloadIfNeeded() -- but that was exactly the step causing
+		// the still-open sandbox-quarantine dlopen() hang (see the csproj's maccatalyst
+		// ItemGroup comment and docs/prompts/p20261221-0918-errors-android-runtime-maccatalyst-lib-dyload/).
+		// Each module now ships as its own MauiAsset, landing directly in the signed app
+		// bundle's Contents/Resources/lib-dynload-maccatalyst-arm64/; CPythonRuntimeLocator.cs
+		// reads straight from there, so there is nothing left for this file to extract.
 #if IOS
 		// Same reasoning, for the real compiled extension modules (_socket, math, select,
 		// zlib, ...) this repo's own iOS build already produces but never stages -- see the
@@ -225,22 +219,6 @@ public static class MauiProgram
 		using var assetStream = Microsoft.Maui.Storage.FileSystem.Current.OpenAppPackageFileAsync("python314.zip").GetAwaiter().GetResult();
 		using var destStream = File.Create(destPath);
 		assetStream.CopyTo(destStream);
-	}
-#endif
-
-#if MACCATALYST
-	private static void ExtractMacCatalystLibDynloadIfNeeded()
-	{
-		string destDir = Path.Combine(GetWritableDataDirectory(), "lib-dynload");
-		if (Directory.Exists(destDir) && Directory.EnumerateFileSystemEntries(destDir).Any())
-		{
-			return;
-		}
-
-		Directory.CreateDirectory(destDir);
-		using var assetStream = Microsoft.Maui.Storage.FileSystem.Current.OpenAppPackageFileAsync("lib-dynload-maccatalyst.zip").GetAwaiter().GetResult();
-		using var archive = new ZipArchive(assetStream, ZipArchiveMode.Read);
-		archive.ExtractToDirectory(destDir, overwriteFiles: true);
 	}
 #endif
 
